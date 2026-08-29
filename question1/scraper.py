@@ -1,79 +1,87 @@
-import requests
+from selenium import webdriver
+from selenium.webdriver.chrome.options import Options
 from bs4 import BeautifulSoup
 from urllib.parse import quote
+import time
 
 
-BASE_URL = "https://mdcomputers.in/"
+# Get search term from user
+search_term = input("Enter product to search: ").strip()
+
+if not search_term:
+    print("Please enter a search term.")
+    exit()
 
 
-def search_products(search_term):
-    """Fetch and extract products for the given search term."""
+# Construct search URL
+search_url = (
+    "https://mdcomputers.in/?route=product/search&search="
+    + quote(search_term)
+)
 
-    # Encode the search term so spaces and special characters are URL-safe.
-    encoded_term = quote(search_term)
-
-    search_url = f"{BASE_URL}?route=product/search&search={encoded_term}"
-
-    headers = {
-        "User-Agent": (
-            "Mozilla/5.0 (Windows NT 10.0; Win64; x64) "
-            "AppleWebKit/537.36 (KHTML, like Gecko) "
-            "Chrome/151.0.0.0 Safari/537.36"
-        )
-    }
-
-    try:
-        response = requests.get(search_url, headers=headers, timeout=10)
-        response.raise_for_status()
-    except requests.RequestException as error:
-        print(f"Failed to retrieve the webpage: {error}")
-        return []
-
-    # Parse the HTML response.
-    soup = BeautifulSoup(response.text, "html.parser")
-
-    products = []
-
-    # Products are displayed inside product containers.
-    product_cards = soup.select(".product-layout")
-
-    for card in product_cards:
-        name_element = card.select_one(".name a")
-        price_element = card.select_one(".price")
-
-        if name_element and price_element:
-            product_name = name_element.get_text(strip=True)
-            selling_price = price_element.get_text(" ", strip=True)
-
-            products.append({
-                "name": product_name,
-                "price": selling_price
-            })
-
-    return products
+print(f"\nSearching for: {search_term}")
+print(f"URL: {search_url}\n")
 
 
-def main():
-    search_term = input("Enter search term: ").strip()
+# Configure Chrome
+options = Options()
+options.add_argument("--start-maximized")
+options.add_argument("--disable-blink-features=AutomationControlled")
 
-    if not search_term:
-        print("Search term cannot be empty.")
-        return
+driver = webdriver.Chrome(options=options)
 
-    products = search_products(search_term)
+try:
+    # Retrieve search-results page
+    driver.get(search_url)
 
-    if not products:
-        print("\nNo products found.")
-        return
+    # Wait for page to load
+    time.sleep(5)
 
-    print(f"\nProducts found for: {search_term}")
-    print("=" * 70)
+    # Get rendered HTML
+    html = driver.page_source
 
-    for number, product in enumerate(products, start=1):
-        print(f"{number}. {product['name']}")
-        print(f"   Price: {product['price']}")
-        print("-" * 70)
+finally:
+    driver.quit()
 
 
-if __name__ == "__main__":
-    main()
+# Parse HTML
+soup = BeautifulSoup(html, "html.parser")
+
+
+# Extract products
+products = soup.select(".product-grid-item")
+
+
+if not products:
+    print("No products found.")
+    exit()
+
+
+print("=" * 70)
+print(f"PRODUCTS FOUND: {len(products)}")
+print("=" * 70)
+
+
+for number, product in enumerate(products, start=1):
+
+    # Product name
+    name_tag = product.select_one(".product-entities-title a")
+
+    # Selling price
+    price_tag = product.select_one(".price .ins")
+
+    if name_tag:
+        name = name_tag.get_text(strip=True)
+    else:
+        name = "N/A"
+
+    if price_tag:
+        price = price_tag.get_text(strip=True)
+    else:
+        price = "N/A"
+
+    print(f"\n{number}. {name}")
+    print(f"   Price: {price}")
+
+
+print("\n" + "=" * 70)
